@@ -34,14 +34,29 @@ byId('profile-form').addEventListener('submit', async e => {
 });
 byId('resume-file').addEventListener('change', async e => {
   const file = e.target.files?.[0]; if (!file) return;
-  if (file.size > 100000) { setStatus('O arquivo deve ter no máximo 100 KB.'); e.target.value = ''; return; }
-  byId('resume-text').value = await file.text();
+  if (file.size > 5 * 1024 * 1024) { setStatus('O arquivo deve ter no máximo 5 MiB.'); e.target.value = ''; return; }
+  const extension = file.name.split('.').pop()?.toLowerCase();
+  if (['txt', 'md'].includes(extension)) byId('resume-text').value = await file.text();
+  setStatus(`Arquivo selecionado: ${file.name}. O documento será analisado sem ser salvo.`);
 });
+async function uploadResume(file) {
+  const form = new FormData(); form.append('file', file);
+  const response = await fetch(`${CAREER_API}/api/career/resume/upload`, {
+    method: 'POST', headers: { Authorization: `Bearer ${careerToken}` }, body: form
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(body?.error || body?.detail || `Falha (${response.status})`);
+  return body;
+}
 byId('analyze-resume').addEventListener('click', async () => {
-  const text = byId('resume-text').value.trim(); if (!text) { setStatus('Cole o texto do currículo ou selecione um arquivo TXT/MD.'); return; }
+  const file = byId('resume-file').files?.[0];
+  const text = byId('resume-text').value.trim();
+  if (!file && !text) { setStatus('Cole o texto do currículo ou selecione um arquivo PDF, DOCX, TXT ou MD.'); return; }
   setStatus('Analisando competências...');
-  try { const result = await api('/resume/analyze', { method: 'POST', body: JSON.stringify({ text }) }); fillProfile(result.profile); setStatus(`Sugestões: ${result.detectedSkills.length} competências e ${result.roleSuggestions.length} cargos encontrados. Revise e salve seu perfil.`); }
-  catch (e) { setStatus(e.message); }
+  try {
+    const result = file ? await uploadResume(file) : await api('/resume/analyze', { method: 'POST', body: JSON.stringify({ text }) });
+    fillProfile(result.profile); setStatus(`Sugestões: ${result.detectedSkills.length} competências e ${result.roleSuggestions.length} cargos encontrados. Revise e salve seu perfil.`);
+  } catch (e) { setStatus(e.message); }
 });
 byId('find-matches').addEventListener('click', async () => { setStatus('Buscando vagas compatíveis...'); try { const result = await api('/matches?limit=50'); renderMatches(result.matches); setStatus(`${result.matches.length} recomendações encontradas. Compatibilidade é uma estimativa baseada nos dados disponíveis.`); } catch (e) { setStatus(e.message); } });
 function renderMatches(matches) {

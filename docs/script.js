@@ -551,6 +551,13 @@ function closeAuthDialog() {
     else dialog.removeAttribute('open');
 }
 
+function redirectAfterAuth() {
+    const target = JobRadarAuthNavigation.consumeReturnTarget(localStorage);
+    if (!target) return false;
+    location.replace(target);
+    return true;
+}
+
 function showAuthForm(name) {
     ['form-login', 'form-register', 'form-forgot', 'form-reset'].forEach((id) => { $(id).hidden = id !== `form-${name}`; });
     const isTab = name === 'login' || name === 'register';
@@ -577,6 +584,7 @@ async function submitAuth(formId, errorId, path, payload) {
         });
         if (!res.ok) throw new Error(await readError(res));
         setSession(await res.json());
+        if (redirectAfterAuth()) return;
         closeAuthDialog();
         updateAuthSection();
         toast(`Bem-vindo${userName ? `, ${userName.split(' ')[0]}` : ''}!`);
@@ -609,6 +617,9 @@ $('btn-clear').addEventListener('click', () => {
 $('filter-source').addEventListener('change', () => fetchJobs(false));
 $('btn-login')?.addEventListener('click', openAuthDialog);
 $('auth-close').addEventListener('click', closeAuthDialog);
+$('auth-dialog').addEventListener('close', () => {
+    if (!token) JobRadarAuthNavigation.clearReturnTarget(localStorage);
+});
 $('tab-login').addEventListener('click', () => showAuthTab(false));
 $('tab-register').addEventListener('click', () => showAuthTab(true));
 $('btn-google').addEventListener('click', () => { location.href = `${API}/api/Auth/google`; });
@@ -697,7 +708,9 @@ currentPage = Math.max(parseInt(initialParams.get('page') || '1', 10) || 1, 1);
 const fragmentParams = new URLSearchParams(location.hash.replace(/^#/, ''));
 const redirectedToken = fragmentParams.get('token') || initialParams.get('token');
 if (fragmentParams.get('authError')) {
-    toast('Não foi possível entrar com o Google. Tente novamente ou use email e senha.');
+    toast('O login com Google foi recusado pela configuração OAuth. Você ainda pode entrar com email e senha.');
+    openAuthDialog();
+    showAuthForm('login');
 }
 if (redirectedToken) {
     token = redirectedToken;
@@ -708,6 +721,13 @@ if (redirectedToken) {
 }
 const resetTokenParam = fragmentParams.get('resetToken');
 if (resetTokenParam) pendingResetToken = resetTokenParam;
+
+const authRequest = token ? null : JobRadarAuthNavigation.readRequest(location.search, localStorage);
+if (authRequest) {
+    history.replaceState({}, '', location.pathname + (authRequest.cleanedSearch ? `?${authRequest.cleanedSearch}` : ''));
+    openAuthDialog();
+    showAuthForm(authRequest.form);
+}
 if (location.hash || initialParams.has('token')) {
     const clean = new URLSearchParams(location.search);
     clean.delete('token');
@@ -720,6 +740,8 @@ if (location.hash || initialParams.has('token')) {
         await tryRefresh();
     }
     updateAuthSection();
+    // Retoma a página que iniciou login/cadastro após retorno OAuth ou refresh de sessão.
+    if (token && redirectAfterAuth()) return;
     if (resetTokenParam) {
         openAuthDialog();
         showAuthForm('reset');
