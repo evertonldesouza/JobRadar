@@ -34,7 +34,12 @@ jobs:
         run: node --check docs/script.js
 
       - name: Restore
-        run: dotnet restore
+        run: |
+          set -o pipefail
+          dotnet restore --verbosity normal 2>&1 | tee /tmp/restore.log
+          restore_status=${PIPESTATUS[0]}
+          python3 -c "[print('::error title=NuGetRestore::'+line.strip()[:1200]) for line in open('/tmp/restore.log', encoding='utf-8', errors='replace') if 'error ' in line.lower() or 'NU' in line and 'warning' not in line.lower()]"
+          exit "$restore_status"
 
       - name: Build (Release)
         run: dotnet build --no-restore -c Release
