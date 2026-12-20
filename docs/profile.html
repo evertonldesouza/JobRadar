@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Meu perfil e recomendações — JobRadar</title>
+  <meta name="description" content="Monte seu perfil profissional, encontre vagas compatíveis e acompanhe candidaturas no JobRadar.">
+  <link rel="stylesheet" href="style.css?v=20261101">
+  <style>
+    .career-wrap{max-width:1000px;margin:32px auto;padding:0 20px}.career-hero{padding:30px;border:1px solid #263247;border-radius:18px;background:linear-gradient(130deg,#111d30,#10151f)}
+    .career-hero h1{margin:5px 0 8px}.career-hero p,.muted{color:#9ca9bc}.career-layout{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}.career-panel{padding:22px;border:1px solid #263247;border-radius:16px;background:#10151f}.career-panel h2{font-size:1.2rem;margin-top:0}.career-panel label{display:block;margin:13px 0;color:#cbd5e1;font-size:.9rem}.career-panel input,.career-panel textarea,.career-panel select{display:block;width:100%;margin-top:6px;padding:11px;border-radius:9px;border:1px solid #344256;background:#0b1019;color:#edf2f7}.career-panel textarea{min-height:90px;resize:vertical}.career-panel .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.career-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.career-results{margin-top:24px}.match-card{border:1px solid #263247;background:#10151f;border-radius:14px;padding:18px;margin:12px 0}.match-top{display:flex;justify-content:space-between;gap:12px}.match-score{color:#75e0b0;font-weight:700}.match-card h3{margin:8px 0}.match-card p{color:#aeb9c9}.match-tags{color:#a8c7ff;font-size:.9rem}.match-card a{color:#9ac1ff}.match-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px}.match-tools select,.match-tools input{padding:8px;background:#0b1019;color:#edf2f7;border:1px solid #344256;border-radius:8px}.career-status{min-height:24px;color:#a8c7ff}.tabs{display:flex;gap:8px;margin:24px 0 10px}.tabs button{padding:10px 14px;border-radius:9px;border:1px solid #344256;background:transparent;color:#dbe5f3;cursor:pointer}.tabs button.active{background:#1e3a5c;border-color:#4d83bd}@media(max-width:720px){.career-layout{grid-template-columns:1fr}.career-panel .row{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<header><div class="container"><div class="header-eyebrow"><span></span>Seu próximo passo profissional</div><h1>JobRadar</h1><p>Seu perfil, suas melhores oportunidades</p><div class="header-actions"><a class="btn-outline" href="index.html">← Ver vagas</a></div></div></header>
+<main class="career-wrap">
+  <section class="career-hero"><p class="header-eyebrow">PERFIL PROFISSIONAL</p><h1>Encontre vagas que combinam com você</h1><p>Adicione suas competências ou cole o texto do currículo. Revisamos seu perfil e recomendamos oportunidades com explicação de compatibilidade.</p></section>
+  <div id="login-needed" class="career-panel" hidden><h2>Entre para continuar</h2><p>Seu perfil e acompanhamento de candidaturas ficam salvos com segurança na sua conta.</p><a class="btn-primary" href="index.html">Entrar / criar conta</a></div>
+  <div id="career-app" hidden>
+    <div class="career-layout">
+      <section class="career-panel"><h2>Importe seu currículo (opcional)</h2><p class="muted">Envie um arquivo TXT/Markdown ou cole o texto. Extraímos competências conhecidas; o texto integral não é armazenado.</p>
+        <label>Arquivo de texto <input id="resume-file" type="file" accept=".txt,.md,text/plain,text/markdown"></label>
+        <label>Texto do currículo <textarea id="resume-text" maxlength="100000" placeholder="Cole aqui o conteúdo do seu currículo..."></textarea></label>
+        <button id="analyze-resume" class="btn-outline" type="button">Analisar e sugerir competências</button>
+      </section>
+      <form id="profile-form" class="career-panel"><h2>Revise seu perfil</h2>
+        <label>Cargo ou resumo profissional <input id="headline" maxlength="200" placeholder="Ex.: Desenvolvedor backend .NET"></label>
+        <label>Competências, separadas por vírgula <textarea id="skills" placeholder="C#, .NET, PostgreSQL, Docker"></textarea></label>
+        <label>Cargos desejados <input id="roles" placeholder="Backend developer, Software Engineer"></label>
+        <label>Localizações preferidas <input id="locations" placeholder="Remoto, São Paulo, Brasil"></label>
+        <div class="row"><label>Modelo de trabalho <select id="work-mode"><option value="any">Qualquer</option><option value="remote">Remoto</option><option value="hybrid">Híbrido</option><option value="onsite">Presencial</option></select></label>
+        <label>Tipo de contrato <select id="employment"><option value="any">Qualquer</option><option value="full-time">Tempo integral</option><option value="part-time">Meio período</option><option value="contract">Contrato</option><option value="internship">Estágio</option></select></label></div>
+        <div class="row"><label>Salário mínimo (opcional) <input id="minimum-salary" type="number" min="0" step="1000" placeholder="Ex.: 80000"></label><label>Moeda <select id="currency"><option>USD</option><option>BRL</option><option>EUR</option><option>GBP</option></select></label></div>
+        <div class="career-actions"><button class="btn-primary" type="submit">Salvar perfil</button><button id="find-matches" class="btn-outline" type="button">Encontrar minhas vagas</button></div>
+      </form>
+    </div>
+    <p id="career-status" class="career-status" role="status" aria-live="polite"></p>
+    <div class="tabs"><button class="active" data-tab="matches">Vagas recomendadas</button><button data-tab="applications">Minhas candidaturas</button></div>
+    <section id="matches-panel" class="career-results"><div id="matches-list"></div></section>
+    <section id="applications-panel" class="career-results" hidden><div id="applications-list"></div></section>
+  </div>
+</main>
+<script src="career.js?v=1"></script>
+</body></html>
