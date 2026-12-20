@@ -30,8 +30,14 @@ jobs:
         with:
           node-version: 22
 
-      - name: Checar sintaxe do frontend
-        run: node --check docs/script.js
+      - name: Checar frontend e navegação de autenticação
+        run: |
+          node --check docs/auth-navigation.js
+          node --check docs/script.js
+          node --check docs/career.js
+          node --check docs/job.js
+          node --check docs/salaries.js
+          node --test docs/auth-navigation.test.cjs
 
       - name: Restore
         run: dotnet restore

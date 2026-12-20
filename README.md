@@ -123,7 +123,7 @@ Copie `.env.example` para `.env` (Docker) ou use variáveis de ambiente/User Sec
 | `Jwt__Secret` | Chave de assinatura JWT (mín. 32 caracteres) | ✅ |
 | `Jwt__ExpirationHours` | Validade do token (padrão: 24) | |
 | `Cors__AllowedOrigins__0...` | Origens permitidas em produção (em dev, qualquer origem) | |
-| `Authentication__Google__ClientId/Secret` | OAuth Google (sem isso, o botão Google fica inativo) | |
+| `Authentication__Google__ClientId/Secret` | OAuth Google (cadastre o callback conforme [`docs/GOOGLE_OAUTH.md`](docs/GOOGLE_OAUTH.md)) | |
 | `Adzuna__AppId` / `Adzuna__AppKey` | Fonte Adzuna (as demais fontes não precisam de chave) | |
 | `Sync__IntervalHours` / `Sync__InitialDelayMinutes` | Periodicidade do sync automático (padrão: 1h / 1min) | |
 | `Frontend__BaseUrl` | URL do site (redirect pós-Google e link de recuperação) | |
