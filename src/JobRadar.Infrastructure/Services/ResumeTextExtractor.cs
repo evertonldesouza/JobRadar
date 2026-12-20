@@ -4,6 +4,7 @@ using System.Xml;
 using System.Xml.Linq;
 using JobRadar.Application.Abstractions;
 using UglyToad.PdfPig;
+using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace JobRadar.Infrastructure.Services;
 
@@ -92,8 +93,9 @@ public sealed class ResumeTextExtractor : IResumeTextExtractor
         {
             if (output.Length >= MaxTextCharacters) break;
             if (output.Length > 0) output.AppendLine();
+            var orderedText = ContentOrderTextExtractor.GetText(page);
             var remaining = MaxTextCharacters - output.Length;
-            output.Append(page.Text.AsSpan(0, Math.Min(page.Text.Length, remaining)));
+            output.Append(orderedText.AsSpan(0, Math.Min(orderedText.Length, remaining)));
         }
         return output.ToString();
     }
