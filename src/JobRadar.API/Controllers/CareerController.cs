@@ -14,8 +14,8 @@ namespace JobRadar.API.Controllers;
 public sealed class CareerController(AppDbContext db) : ControllerBase
 {
     private static readonly string[] SkillCatalog = [
-        "c#", ".net", "asp.net", "java", "python", "javascript", "typescript", "react", "angular", "vue",
-        "node.js", "nodejs", "sql", "postgresql", "mysql", "mongodb", "redis", "aws", "azure", "gcp",
+        "C#", ".NET", "ASP.NET", "java", "python", "javascript", "typescript", "react", "angular", "vue",
+        "Node.js", "nodejs", "sql", "postgresql", "mysql", "mongodb", "redis", "aws", "azure", "gcp",
         "docker", "kubernetes", "terraform", "graphql", "rest", "api", "go", "golang", "rust", "ruby",
         "php", "swift", "kotlin", "flutter", "react native", "machine learning", "ai/ml", "data science",
         "power bi", "linux", "git", "ci/cd", "html", "css", "elasticsearch", "microservices", "jira"

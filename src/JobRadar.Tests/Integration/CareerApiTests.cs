@@ -75,7 +75,9 @@ public sealed class CareerApiTests : IClassFixture<JobRadarApiFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var content = await response.Content.ReadAsStringAsync();
         using var json = JsonDocument.Parse(content);
-        Assert.Contains("C#", json.RootElement.GetProperty("detectedSkills").EnumerateArray().Select(x => x.GetString()));
+        var detected = json.RootElement.GetProperty("detectedSkills").EnumerateArray().Select(x => x.GetString()).ToArray();
+        Assert.Contains("C#", detected);
+        Assert.Contains(".NET", detected);
         Assert.False(json.RootElement.GetProperty("resumeStored").GetBoolean());
         Assert.DoesNotContain(resume, content);
     }
