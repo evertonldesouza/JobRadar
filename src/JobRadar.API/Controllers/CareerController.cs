@@ -165,7 +165,8 @@ public sealed class CareerController(AppDbContext db) : ControllerBase
     private static bool ContainsSkill(string text, string skill)
     {
         var normalized = Normalize(skill);
-        return Regex.IsMatch(text, $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(normalized).Replace(" ", @"\s+")}(?![\p{L}\p{N}])", RegexOptions.IgnoreCase);
+        var pattern = @"(?<![\p{L}\p{N}])" + Regex.Escape(normalized).Replace(" ", @"\s+") + @"(?![\p{L}\p{N}])";
+        return Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase);
     }
 }
 
