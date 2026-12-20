@@ -30,7 +30,7 @@ O JobRadar agrega vagas de tecnologia de múltiplas fontes públicas, permite fi
 
 ## Funcionalidades
 
-- 🎯 **Perfil profissional e recomendações** (`docs/profile.html`): formulário de preferências ou análise de currículo TXT/Markdown, competências detectadas, vagas ranqueadas com motivos de compatibilidade e acompanhamento de candidaturas — a análise não persiste o texto integral do currículo
+- 🎯 **Perfil profissional e recomendações** (`docs/profile.html`): formulário de preferências ou análise de currículo PDF/DOCX/TXT/Markdown, competências detectadas, vagas ranqueadas com motivos de compatibilidade e acompanhamento de candidaturas — a análise não persiste o arquivo nem o texto integral do currículo
 - 🔐 Autenticação com **JWT** (expiração configurável) e **OAuth via Google**, com vínculo de contas existentes
 - 🔎 Listagem e filtragem de vagas por tecnologia, localização e fonte, com paginação validada (máx. 100/página) e **busca tolerante** (ignora caixa e também procura no título/empresa), com o termo **destacado** nos cards
 - 💰 **Comparador de salários** (`/api/salaries/summary` + `docs/salaries.html`): mediana, p25/p75 por tecnologia em base anual, com a **cobertura** dos dados exposta (só entram vagas que informam salário)

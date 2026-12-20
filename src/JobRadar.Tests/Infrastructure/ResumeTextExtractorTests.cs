@@ -38,6 +38,7 @@ public sealed class ResumeTextExtractorTests
     [Theory]
     [InlineData("resume.doc", "not a supported file")]
     [InlineData("resume.pdf", "not a PDF")]
+    [InlineData("resume.docx", "not a DOCX")]
     public async Task ExtractTextAsync_RejectsUnsupportedOrMismatchedContent(string fileName, string content)
     {
         await using var stream = new MemoryStream(Encoding.UTF8.GetBytes(content));
