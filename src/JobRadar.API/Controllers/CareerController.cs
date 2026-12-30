@@ -1,7 +1,9 @@
 using System.Text.RegularExpressions;
 using JobRadar.API.Extensions;
+using JobRadar.Application.Abstractions;
 using JobRadar.Domain.Entities;
 using JobRadar.Infrastructure.Persistence;
+using JobRadar.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +13,7 @@ namespace JobRadar.API.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/career")]
-public sealed class CareerController(AppDbContext db) : ControllerBase
+public sealed class CareerController(AppDbContext db, IResumeTextExtractor resumeTextExtractor) : ControllerBase
 {
     private static readonly string[] SkillCatalog = [
         "C#", ".NET", "ASP.NET", "java", "python", "javascript", "typescript", "react", "angular", "vue",
@@ -52,15 +54,41 @@ public sealed class CareerController(AppDbContext db) : ControllerBase
         return Ok(ToProfile(profile));
     }
 
-    /// <summary>Extrai competências reconhecidas do texto enviado e retorna sugestões; o currículo não é armazenado.</summary>
+    /// <summary>Analisa texto colado; o conteúdo bruto não é armazenado.</summary>
     [HttpPost("resume/analyze")]
     [RequestSizeLimit(120_000)]
-    public async Task<IActionResult> AnalyzeResume([FromBody] ResumeRequest request, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(request.Text) || request.Text.Length > 100_000)
-            return BadRequest(new { error = "Envie o texto do currículo (máximo 100 mil caracteres)." });
+    public Task<IActionResult> AnalyzeResume([FromBody] ResumeRequest request, CancellationToken ct) =>
+        AnalyzeResumeText(request?.Text, ct);
 
-        var text = Normalize(request.Text);
+    /// <summary>Extrai e analisa PDF, DOCX, TXT ou Markdown sem guardar o documento ou seu texto bruto.</summary>
+    [HttpPost("resume/upload")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(5 * 1024 * 1024 + 64 * 1024)]
+    public async Task<IActionResult> UploadResume([FromForm] IFormFile? file, CancellationToken ct)
+    {
+        if (file is null || file.Length == 0)
+            return BadRequest(new { error = "Selecione um arquivo de currículo." });
+        if (file.Length > ResumeTextExtractor.MaxFileBytes)
+            return StatusCode(StatusCodes.Status413PayloadTooLarge, new { error = "O arquivo excede o limite de 5 MiB." });
+
+        try
+        {
+            await using var stream = file.OpenReadStream();
+            var text = await resumeTextExtractor.ExtractTextAsync(stream, file.FileName, ct);
+            return await AnalyzeResumeText(text, ct);
+        }
+        catch (ResumeExtractionException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    private async Task<IActionResult> AnalyzeResumeText(string? rawText, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(rawText) || rawText.Length > ResumeTextExtractor.MaxTextCharacters)
+            return BadRequest(new { error = "Envie um currículo com texto legível (máximo 100 mil caracteres)." });
+
+        var text = Normalize(rawText);
         var detected = SkillCatalog.Where(skill => ContainsSkill(text, skill)).ToList();
         var titleHints = new[] { "software engineer", "engenheiro de software", "backend", "back-end", "frontend", "front-end", "full stack", "fullstack", "data engineer", "devops", "product manager", "qa engineer" }
             .Where(term => text.Contains(term, StringComparison.OrdinalIgnoreCase)).Distinct().ToList();

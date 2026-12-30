@@ -109,6 +109,32 @@ public sealed class CareerApiTests : IClassFixture<JobRadarApiFactory>
     }
 
     [Fact]
+    public async Task ResumeUpload_AnalyzesSupportedTextFileWithoutReturningRawText()
+    {
+        await AuthenticateAsync();
+        const string resume = "Resume secret words: C# .NET Docker backend developer";
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(resume), "file", "resume.txt");
+
+        var response = await _client.PostAsync("/api/career/resume/upload", form);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("C#", body);
+        Assert.DoesNotContain(resume, body);
+    }
+
+    [Fact]
+    public async Task ResumeUpload_RejectsUnsupportedFileExtension()
+    {
+        await AuthenticateAsync();
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent("resume content"), "file", "resume.doc");
+
+        var response = await _client.PostAsync("/api/career/resume/upload", form);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task ApplicationTracking_RecordsAndUpdatesStatusWithoutClaimingSubmission()
     {
         await AuthenticateAsync();

@@ -30,7 +30,7 @@ O JobRadar agrega vagas de tecnologia de múltiplas fontes públicas, permite fi
 
 ## Funcionalidades
 
-- 🎯 **Perfil profissional e recomendações** (`docs/profile.html`): formulário de preferências ou análise de currículo TXT/Markdown, competências detectadas, vagas ranqueadas com motivos de compatibilidade e acompanhamento de candidaturas — a análise não persiste o texto integral do currículo
+- 🎯 **Perfil profissional e recomendações** (`docs/profile.html`): formulário de preferências ou análise de currículo PDF/DOCX/TXT/Markdown, competências detectadas, vagas ranqueadas com motivos de compatibilidade e acompanhamento de candidaturas — a análise não persiste o arquivo nem o texto integral do currículo
 - 🔐 Autenticação com **JWT** (expiração configurável) e **OAuth via Google**, com vínculo de contas existentes
 - 🔎 Listagem e filtragem de vagas por tecnologia, localização e fonte, com paginação validada (máx. 100/página) e **busca tolerante** (ignora caixa e também procura no título/empresa), com o termo **destacado** nos cards
 - 💰 **Comparador de salários** (`/api/salaries/summary` + `docs/salaries.html`): mediana, p25/p75 por tecnologia em base anual, com a **cobertura** dos dados exposta (só entram vagas que informam salário)
@@ -123,7 +123,7 @@ Copie `.env.example` para `.env` (Docker) ou use variáveis de ambiente/User Sec
 | `Jwt__Secret` | Chave de assinatura JWT (mín. 32 caracteres) | ✅ |
 | `Jwt__ExpirationHours` | Validade do token (padrão: 24) | |
 | `Cors__AllowedOrigins__0...` | Origens permitidas em produção (em dev, qualquer origem) | |
-| `Authentication__Google__ClientId/Secret` | OAuth Google (sem isso, o botão Google fica inativo) | |
+| `Authentication__Google__ClientId/Secret` | OAuth Google (cadastre o callback conforme [`docs/GOOGLE_OAUTH.md`](docs/GOOGLE_OAUTH.md)) | |
 | `Adzuna__AppId` / `Adzuna__AppKey` | Fonte Adzuna (as demais fontes não precisam de chave) | |
 | `Sync__IntervalHours` / `Sync__InitialDelayMinutes` | Periodicidade do sync automático (padrão: 1h / 1min) | |
 | `Frontend__BaseUrl` | URL do site (redirect pós-Google e link de recuperação) | |

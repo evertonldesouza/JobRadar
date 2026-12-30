@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 
         services.AddScoped<ITokenService, TokenService>();
+        services.AddSingleton<IResumeTextExtractor, ResumeTextExtractor>();
         if (!string.IsNullOrWhiteSpace(configuration["Smtp:Host"]))
             services.AddSingleton<IEmailService, SmtpEmailService>();
         else
