@@ -16,5 +16,10 @@ public sealed class ApplicantProfileConfiguration : IEntityTypeConfiguration<App
         builder.Property(x => x.WorkMode).HasMaxLength(20).IsRequired();
         builder.Property(x => x.EmploymentType).HasMaxLength(20).IsRequired();
         builder.Property(x => x.SalaryCurrency).HasMaxLength(3).IsRequired();
+
+        builder.HasOne<User>()
+            .WithOne()
+            .HasForeignKey<ApplicantProfile>(x => x.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

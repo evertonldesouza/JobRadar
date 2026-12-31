@@ -13,5 +13,15 @@ public sealed class JobApplicationConfiguration : IEntityTypeConfiguration<JobAp
         builder.Property(x => x.Notes).HasMaxLength(2000);
         builder.HasIndex(x => new { x.UserId, x.JobId }).IsUnique();
         builder.HasIndex(x => new { x.UserId, x.UpdatedAt });
+
+        builder.HasOne<Job>()
+            .WithMany()
+            .HasForeignKey(x => x.JobId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(x => x.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

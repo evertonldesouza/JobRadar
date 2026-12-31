@@ -13,8 +13,8 @@
 </p>
 
 <p align="center">
-  <a href="https://jobradar-rzbd.onrender.com" target="_blank">Ver Demo</a> ·
-  <a href="docs/">Frontend</a> ·
+  <a href="https://evertonldesouza.github.io/JobRadar/" target="_blank">Ver Demo</a> ·
+  <a href="https://jobradar-api-rgcy.onrender.com/health/live" target="_blank">Status da API</a> ·
   <a href="https://github.com/evertonldesouza/JobRadar/issues">Reportar Bug</a> ·
   <a href="CONTRIBUTING.md">Contribuir</a>
 </p>
