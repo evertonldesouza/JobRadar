@@ -1,6 +1,7 @@
-using System.Text.RegularExpressions;
 using JobRadar.API.Extensions;
 using JobRadar.Application.Abstractions;
+using JobRadar.Application.Common;
+using JobRadar.Application.UseCases.Jobs;
 using JobRadar.Domain.Entities;
 using JobRadar.Infrastructure.Persistence;
 using JobRadar.Infrastructure.Services;
@@ -13,15 +14,12 @@ namespace JobRadar.API.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/career")]
-public sealed class CareerController(AppDbContext db, IResumeTextExtractor resumeTextExtractor) : ControllerBase
+public sealed class CareerController(
+    AppDbContext db,
+    IResumeTextExtractor resumeTextExtractor,
+    IExternalJobImporter externalJobImporter) : ControllerBase
 {
-    private static readonly string[] SkillCatalog = [
-        "C#", ".NET", "ASP.NET", "java", "python", "javascript", "typescript", "react", "angular", "vue",
-        "Node.js", "nodejs", "sql", "postgresql", "mysql", "mongodb", "redis", "aws", "azure", "gcp",
-        "docker", "kubernetes", "terraform", "graphql", "rest", "api", "go", "golang", "rust", "ruby",
-        "php", "swift", "kotlin", "flutter", "react native", "machine learning", "ai/ml", "data science",
-        "power bi", "linux", "git", "ci/cd", "html", "css", "elasticsearch", "microservices", "jira"
-    ];
+    private static readonly SemaphoreSlim ImportLock = new(1, 1);
 
     [HttpGet("profile")]
     public async Task<IActionResult> GetProfile(CancellationToken ct)
@@ -88,10 +86,8 @@ public sealed class CareerController(AppDbContext db, IResumeTextExtractor resum
         if (string.IsNullOrWhiteSpace(rawText) || rawText.Length > ResumeTextExtractor.MaxTextCharacters)
             return BadRequest(new { error = "Envie um currículo com texto legível (máximo 100 mil caracteres)." });
 
-        var text = Normalize(rawText);
-        var detected = SkillCatalog.Where(skill => ContainsSkill(text, skill)).ToList();
-        var titleHints = new[] { "software engineer", "engenheiro de software", "backend", "back-end", "frontend", "front-end", "full stack", "fullstack", "data engineer", "devops", "product manager", "qa engineer" }
-            .Where(term => text.Contains(term, StringComparison.OrdinalIgnoreCase)).Distinct().ToList();
+        var detected = CareerMatcher.DetectSkills(rawText);
+        var titleHints = CareerMatcher.SuggestRoles(rawText);
         var userId = User.GetUserId();
         var profile = await db.ApplicantProfiles.FirstOrDefaultAsync(x => x.UserId == userId, ct);
         if (profile is null)
@@ -101,11 +97,11 @@ public sealed class CareerController(AppDbContext db, IResumeTextExtractor resum
         }
         else
         {
-            var previous = profile.Skills.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var previous = Split(profile.Skills);
             profile.Update(string.IsNullOrWhiteSpace(profile.Headline) ? titleHints.FirstOrDefault() : profile.Headline,
                 previous.Concat(detected).Distinct(StringComparer.OrdinalIgnoreCase),
-                profile.PreferredRoles.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Concat(titleHints).Distinct(StringComparer.OrdinalIgnoreCase),
-                profile.PreferredLocations.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries),
+                Split(profile.PreferredRoles).Concat(titleHints).Distinct(StringComparer.OrdinalIgnoreCase),
+                Split(profile.PreferredLocations),
                 profile.WorkMode, profile.EmploymentType, profile.MinimumSalary, profile.SalaryCurrency);
         }
         await db.SaveChangesAsync(ct);
@@ -121,31 +117,153 @@ public sealed class CareerController(AppDbContext db, IResumeTextExtractor resum
             return Conflict(new { error = "Complete seu perfil ou analise o texto do currículo antes de ver recomendações." });
 
         limit = Math.Clamp(limit, 1, 100);
-        var skills = Split(profile.Skills).Select(Normalize).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var roles = Split(profile.PreferredRoles).Select(Normalize).ToArray();
-        var locations = Split(profile.PreferredLocations).Select(Normalize).ToArray();
         var jobs = await db.Jobs.AsNoTracking().OrderByDescending(x => x.PublishedAt).Take(2000).ToListAsync(ct);
-        var tracked = await db.JobApplications.AsNoTracking().Where(x => x.UserId == userId).Select(x => x.JobId).ToListAsync(ct);
+        var tracked = (await db.JobApplications.AsNoTracking()
+            .Where(x => x.UserId == userId)
+            .Select(x => x.JobId)
+            .ToListAsync(ct))
+            .ToHashSet();
 
         var matches = jobs.Select(job =>
         {
-            var searchable = Normalize(string.Join(' ', job.Title, job.Company, job.Location, string.Join(' ', job.Technologies)));
-            var matchedSkills = skills.Where(skill => ContainsSkill(searchable, skill)).ToList();
-            var matchedRoles = roles.Where(role => searchable.Contains(role, StringComparison.OrdinalIgnoreCase)).ToList();
-            var locationMatch = locations.Length > 0 && locations.Any(loc => searchable.Contains(loc, StringComparison.OrdinalIgnoreCase));
-            var score = 0;
-            if (skills.Count > 0) score += (int)Math.Round(70d * matchedSkills.Count / skills.Count);
-            if (matchedRoles.Count > 0) score += 20;
-            if (locationMatch || profile.WorkMode == "remote" && searchable.Contains("remote")) score += 10;
-            if (score > 100) score = 100;
-            var reasons = new List<string>();
-            if (matchedSkills.Count > 0) reasons.Add("Competências: " + string.Join(", ", matchedSkills));
-            if (matchedRoles.Count > 0) reasons.Add("Cargo relacionado: " + string.Join(", ", matchedRoles));
-            if (locationMatch) reasons.Add("Localização compatível");
-            if (reasons.Count == 0) reasons.Add("Compatibilidade parcial por título, descrição disponível e preferências");
-            return new { score, reasons, job.Id, job.Title, job.Company, job.Location, job.Url, job.Source, job.PublishedAt, job.Technologies, job.SalaryMin, job.SalaryMax, job.SalaryCurrency, Applied = tracked.Contains(job.Id) };
-        }).Where(x => x.score > 0).OrderByDescending(x => x.score).ThenByDescending(x => x.PublishedAt).Take(limit).ToList();
-        return Ok(new { matches, profileComplete = true, matching = "keyword-v1" });
+            var isApplied = tracked.Contains(job.Id);
+            var eval = CareerMatcher.Evaluate(profile, job, isApplied);
+            return new
+            {
+                score = eval.Score,
+                matchedSkills = eval.MatchedSkills,
+                missingSkills = eval.MissingSkills,
+                reasons = eval.Reasons,
+                applicationKit = eval.ApplicationKit,
+                job.Id,
+                job.Title,
+                job.Company,
+                job.Location,
+                job.Url,
+                job.Source,
+                job.PublishedAt,
+                job.Technologies,
+                job.SalaryMin,
+                job.SalaryMax,
+                job.SalaryCurrency,
+                Applied = isApplied
+            };
+        })
+        .Where(x => x.score > 0)
+        .OrderByDescending(x => x.score)
+        .ThenByDescending(x => x.PublishedAt)
+        .Take(limit)
+        .ToList();
+
+        return Ok(new { matches, profileComplete = true, matching = "gap-analysis-v2" });
+    }
+
+    /// <summary>
+    /// Importa uma vaga externa pública por URL (Gupy, Greenhouse, Lever, Ashby ou página com JobPosting/OpenGraph),
+    /// deduplica idempotentemente, calcula o Gap Analysis contra o perfil do usuário e opcionalmente inicia o acompanhamento.
+    /// </summary>
+    [HttpPost("jobs/import-url")]
+    public async Task<IActionResult> ImportExternalJobUrl([FromBody] ImportExternalJobRequest? request, CancellationToken ct)
+    {
+        var guard = ExternalUrlGuard.Validate(request?.Url);
+        if (!guard.IsValid || guard.CanonicalUri is null)
+            return BadRequest(new { error = guard.ErrorMessage ?? "URL inválida." });
+
+        var canonicalUrl = guard.CanonicalUri.ToString();
+        var userId = User.GetUserId();
+
+        await ImportLock.WaitAsync(ct);
+        Job job;
+        var created = false;
+        var tracked = false;
+        try
+        {
+            var existingJob = await db.Jobs.FirstOrDefaultAsync(x => x.Url == canonicalUrl, ct);
+            if (existingJob is not null)
+            {
+                job = existingJob;
+            }
+            else
+            {
+                var fetched = await externalJobImporter.FetchJobFromUrlAsync(canonicalUrl, ct);
+                if (fetched.Job is null)
+                {
+                    return fetched.IsValidationError
+                        ? BadRequest(new { error = fetched.ErrorMessage ?? "URL inválida." })
+                        : UnprocessableEntity(new { error = fetched.ErrorMessage ?? "Não foi possível extrair os dados da vaga." });
+                }
+
+                var candidate = fetched.Job;
+                var duplicateByKey = await db.Jobs.FirstOrDefaultAsync(
+                    x => x.Url == candidate.Url ||
+                         (x.Title.ToLower() == candidate.Title.ToLower() && x.Company.ToLower() == candidate.Company.ToLower()),
+                    ct);
+
+                if (duplicateByKey is not null)
+                {
+                    job = duplicateByKey;
+                }
+                else
+                {
+                    db.Jobs.Add(candidate);
+                    await db.SaveChangesAsync(ct);
+                    JobsCache.Invalidate();
+                    job = candidate;
+                    created = true;
+                }
+            }
+
+            var existingApp = await db.JobApplications.FirstOrDefaultAsync(
+                x => x.UserId == userId && x.JobId == job.Id, ct);
+
+            if (request?.TrackApplication == true && existingApp is null)
+            {
+                existingApp = JobApplication.Create(userId, job.Id);
+                db.JobApplications.Add(existingApp);
+                await db.SaveChangesAsync(ct);
+            }
+
+            tracked = existingApp is not null;
+        }
+        finally
+        {
+            ImportLock.Release();
+        }
+
+        var profile = await db.ApplicantProfiles.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == userId, ct);
+        var eval = CareerMatcher.Evaluate(profile, job, tracked);
+
+        return Ok(new
+        {
+            created,
+            tracked,
+            job = new
+            {
+                job.Id,
+                job.Title,
+                job.Company,
+                job.Location,
+                job.Url,
+                job.Source,
+                job.PublishedAt,
+                job.Technologies,
+                job.SalaryMin,
+                job.SalaryMax,
+                job.SalaryCurrency,
+                job.SalaryPeriod
+            },
+            match = new
+            {
+                score = eval.Score,
+                matchedSkills = eval.MatchedSkills,
+                missingSkills = eval.MissingSkills,
+                reasons = eval.Reasons,
+                applicationKit = eval.ApplicationKit
+            },
+            message = tracked
+                ? "Vaga analisada e adicionada ao seu acompanhamento. Conclua o envio diretamente no portal oficial da empresa."
+                : "Vaga analisada com sucesso."
+        });
     }
 
     [HttpGet("applications")]
@@ -189,18 +307,12 @@ public sealed class CareerController(AppDbContext db, IResumeTextExtractor resum
         ? new("", [], [], [], "any", "any", null, "USD", null)
         : new(p.Headline, Split(p.Skills), Split(p.PreferredRoles), Split(p.PreferredLocations), p.WorkMode, p.EmploymentType, p.MinimumSalary, p.SalaryCurrency, p.UpdatedAt);
     private static string[] Split(string value) => value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-    private static string Normalize(string value) => Regex.Replace(value.ToLowerInvariant(), @"[^\p{L}\p{N}#+.]+", " ").Trim();
-    private static bool ContainsSkill(string text, string skill)
-    {
-        var normalized = Normalize(skill);
-        var pattern = @"(?<![\p{L}\p{N}])" + Regex.Escape(normalized).Replace(" ", @"\s+") + @"(?![\p{L}\p{N}])";
-        return Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase);
-    }
 }
 
 public sealed record ProfileRequest(string? Headline, List<string>? Skills, List<string>? PreferredRoles,
     List<string>? PreferredLocations, string? WorkMode, string? EmploymentType, int? MinimumSalary, string? SalaryCurrency);
 public sealed record ResumeRequest(string Text);
+public sealed record ImportExternalJobRequest(string? Url, bool TrackApplication = false);
 public sealed record ApplicationUpdateRequest(string Status, string? Notes);
 public sealed record ProfileResponse(string Headline, string[] Skills, string[] PreferredRoles, string[] PreferredLocations,
     string WorkMode, string EmploymentType, int? MinimumSalary, string SalaryCurrency, DateTime? UpdatedAt);

@@ -30,7 +30,7 @@ O JobRadar agrega vagas de tecnologia de múltiplas fontes públicas, permite fi
 
 ## Funcionalidades
 
-- 🎯 **Perfil profissional e recomendações** (`docs/profile.html`): formulário de preferências ou análise de currículo PDF/DOCX/TXT/Markdown, competências detectadas, vagas ranqueadas com motivos de compatibilidade e acompanhamento de candidaturas — a análise não persiste o arquivo nem o texto integral do currículo
+- 🎯 **Copiloto de Carreira e Gap Analysis v2** (`docs/profile.html`): análise de currículo PDF/DOCX/TXT/Markdown sem persistir o arquivo bruto, importação instantânea de qualquer vaga externa por URL HTTPS (Gupy, Greenhouse, Lever, Ashby ou páginas com `schema.org/JobPosting`), separação explícita entre **competências atendidas vs. lacunas da vaga**, *Application Kit* de preparação e acompanhamento de candidaturas
 - 🔐 Autenticação com **JWT** (expiração configurável) e **OAuth via Google**, com vínculo de contas existentes
 - 🔎 Listagem e filtragem de vagas por tecnologia, localização e fonte, com paginação validada (máx. 100/página) e **busca tolerante** (ignora caixa e também procura no título/empresa), com o termo **destacado** nos cards
 - 💰 **Comparador de salários** (`/api/salaries/summary` + `docs/salaries.html`): mediana, p25/p75 por tecnologia em base anual, com a **cobertura** dos dados exposta (só entram vagas que informam salário)
@@ -38,7 +38,7 @@ O JobRadar agrega vagas de tecnologia de múltiplas fontes públicas, permite fi
 - ⭐ **Favoritos** que funcionam até sem conta (guardados no navegador) e são **sincronizados automaticamente** ao entrar (`POST /api/favorites/merge`)
 - 🔔 **Alertas de vagas** — novas vagas compatíveis disparam notificação (hoje via `MockEmailService`)
 - ♻️ **Expiração automática**: vagas publicadas há mais de `Sync:RetentionDays` (90 dias por padrão) saem junto do sync, mantendo a base atual
-- 🛰️ **5 fontes agregadas** (RemoteOK, Remotive, CareerNest, JobsBase, Adzuna), buscadas em paralelo, com deduplicação em lote
+- 🛰️ **8 fontes agregadas** (5 agregadores: RemoteOK, Remotive, CareerNest, JobsBase, Adzuna + **3 conectores diretos de ATS públicos**: Greenhouse, Lever e Ashby), buscadas em paralelo, com deduplicação em lote
 - 🔄 Sincronização manual autenticada (`POST /api/jobs/sync`), automática via background service e **na subida** (`Sync:OnStartup`), que completa salários de vagas já existentes (backfill)
 - ⚡ Cache em memória com invalidação após cada sync
 - 🚦 **Rate limiting** por IP (geral + política estrita para login/registro)
@@ -125,6 +125,7 @@ Copie `.env.example` para `.env` (Docker) ou use variáveis de ambiente/User Sec
 | `Cors__AllowedOrigins__0...` | Origens permitidas em produção (em dev, qualquer origem) | |
 | `Authentication__Google__ClientId/Secret` | OAuth Google (cadastre o callback conforme [`docs/GOOGLE_OAUTH.md`](docs/GOOGLE_OAUTH.md)) | |
 | `Adzuna__AppId` / `Adzuna__AppKey` | Fonte Adzuna (as demais fontes não precisam de chave) | |
+| `AtsSources__Greenhouse__0...` · `Lever__0...` · `Ashby__0...` | Slugs públicos de boards ATS sincronizados diretamente (possui lista padrão curada) | |
 | `Sync__IntervalHours` / `Sync__InitialDelayMinutes` | Periodicidade do sync automático (padrão: 1h / 1min) | |
 | `Frontend__BaseUrl` | URL do site (redirect pós-Google e link de recuperação) | |
 | `Smtp__Host/Port/User/Password/From` | Envio real de email; sem `Host`, usa o mock de dev | |
@@ -151,7 +152,8 @@ Copie `.env.example` para `.env` (Docker) ou use variáveis de ambiente/User Sec
 | `GET/POST/DELETE` | `/api/alerts[/{id}]` | ✅ JWT | Alertas do usuário |
 | `GET/PUT` | `/api/career/profile` | ✅ JWT | Perfil e preferências para recomendações |
 | `POST` | `/api/career/resume/analyze` | ✅ JWT | Extrai competências/cargos de texto de currículo (não armazena o texto) |
-| `GET` | `/api/career/matches` | ✅ JWT | Vagas ranqueadas por compatibilidade explicável |
+| `GET` | `/api/career/matches` | ✅ JWT | Vagas ranqueadas por `gap-analysis-v2` (`matchedSkills`, `missingSkills` e `applicationKit`) |
+| `POST` | `/api/career/jobs/import-url` | ✅ JWT | Importa/deduplica vaga externa HTTPS (anti-SSRF + JSON-LD `JobPosting`/OpenGraph) e calcula Gap Analysis |
 | `GET/POST/PUT` | `/api/career/applications[/{jobId}]` | ✅ JWT | Acompanhamento de candidaturas; não envia formulários a terceiros |
 
 Erros seguem o formato **ProblemDetails** (`title`, `detail`, `status`, `traceId`; validações incluem `errors` por campo). Exemplos prontos em [`src/JobRadar.API/JobRadar.API.http`](src/JobRadar.API/JobRadar.API.http).
@@ -165,6 +167,9 @@ Erros seguem o formato **ProblemDetails** (`title`, `detail`, `status`, `traceId
 | [CareerNest](https://careernest.cloud) | `GET /api/feed?limit=50` | ❌ |
 | [JobsBase](https://jobsbase.io) | `GET /api/v1/jobs?limit=50` | ❌ |
 | [Adzuna](https://adzuna.com) | `GET /api/jobs/gb/search/1` | ✅ |
+| [Greenhouse Boards](https://boards-api.greenhouse.io) | `GET /v1/boards/{board}/jobs?content=true` | ❌ |
+| [Lever Postings](https://api.lever.co) | `GET /v0/postings/{site}?mode=json` | ❌ |
+| [Ashby Job Board](https://api.ashbyhq.com) | `GET /posting-api/job-board/{board}?includeCompensation=true` | ❌ |
 
 > Salários: a Remotive informa `salary` em texto livre, a Adzuna traz `salary_min`/`salary_max` (GBP/ano, ignorando valores previstos) e a RemoteOK traz `salary_min`/`salary_max` (USD/ano). As demais fontes não informam salário — por isso o comparativo expõe a cobertura.
 
