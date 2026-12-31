@@ -47,11 +47,27 @@ public static class DependencyInjection
             .AddHttpMessageHandler<ResilientRetryHandler>();
         services.AddHttpClient<JobsBaseSource>(c => c.Timeout = TimeSpan.FromSeconds(30))
             .AddHttpMessageHandler<ResilientRetryHandler>();
+        services.AddHttpClient<GreenhouseSource>(c => c.Timeout = TimeSpan.FromSeconds(25))
+            .AddHttpMessageHandler<ResilientRetryHandler>();
+        services.AddHttpClient<LeverSource>(c => c.Timeout = TimeSpan.FromSeconds(25))
+            .AddHttpMessageHandler<ResilientRetryHandler>();
+        services.AddHttpClient<AshbySource>(c => c.Timeout = TimeSpan.FromSeconds(25))
+            .AddHttpMessageHandler<ResilientRetryHandler>();
+        services.AddHttpClient<IExternalJobImporter, ExternalJobImporter>(c => c.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                ConnectTimeout = TimeSpan.FromSeconds(5)
+            });
+
         services.AddTransient<IJobSource, RemoteOkSource>();
         services.AddTransient<IJobSource, AdzunaSource>();
         services.AddTransient<IJobSource, RemotiveSource>();
         services.AddTransient<IJobSource, CareerNestSource>();
         services.AddTransient<IJobSource, JobsBaseSource>();
+        services.AddTransient<IJobSource, GreenhouseSource>();
+        services.AddTransient<IJobSource, LeverSource>();
+        services.AddTransient<IJobSource, AshbySource>();
 
         return services;
     }

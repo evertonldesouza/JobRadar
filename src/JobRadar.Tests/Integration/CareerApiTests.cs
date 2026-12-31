@@ -160,4 +160,121 @@ public sealed class CareerApiTests : IClassFixture<JobRadarApiFactory>
         using var listJson = JsonDocument.Parse(await list.Content.ReadAsStringAsync());
         Assert.Single(listJson.RootElement.EnumerateArray());
     }
+
+    [Fact]
+    public async Task Matches_ReturnsGapAnalysisV2_WithMatchedSkillsMissingSkillsAndApplicationKit()
+    {
+        await AuthenticateAsync();
+        await _client.PutAsJsonAsync("/api/career/profile", new
+        {
+            headline = "Engenheiro Backend Python",
+            skills = new[] { "Python", "SQL" },
+            preferredRoles = new[] { "Data Engineer" },
+            preferredLocations = new[] { "Remote" },
+            workMode = "remote",
+            employmentType = "full-time",
+            minimumSalary = 80000,
+            salaryCurrency = "USD"
+        });
+
+        var response = await _client.GetAsync("/api/career/matches?limit=10");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("gap-analysis-v2", json.RootElement.GetProperty("matching").GetString());
+
+        var dataMatch = Assert.Single(
+            json.RootElement.GetProperty("matches").EnumerateArray(),
+            x => x.GetProperty("title").GetString() == "Data Engineer");
+
+        var matched = dataMatch.GetProperty("matchedSkills").EnumerateArray().Select(x => x.GetString()).ToList();
+        var missing = dataMatch.GetProperty("missingSkills").EnumerateArray().Select(x => x.GetString()).ToList();
+
+        Assert.Contains("Python", matched, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("Airflow", missing, StringComparer.OrdinalIgnoreCase);
+        Assert.True(dataMatch.TryGetProperty("applicationKit", out var kit));
+        Assert.NotEmpty(kit.GetProperty("checklist").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task ImportExternalUrl_RequiresAuthentication()
+    {
+        using var anonymous = _factory.CreateClient();
+        var response = await anonymous.PostAsJsonAsync("/api/career/jobs/import-url", new
+        {
+            url = "https://acme.gupy.io/jobs/123"
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("http://acme.gupy.io/jobs/123")]
+    [InlineData("https://localhost/jobs/123")]
+    [InlineData("https://127.0.0.1/jobs/123")]
+    [InlineData("https://169.254.169.254/latest/meta-data")]
+    [InlineData("https://192.168.1.50/jobs/123")]
+    public async Task ImportExternalUrl_BlocksSsrfAndNonHttpsTargetsWith400(string unsafeUrl)
+    {
+        await AuthenticateAsync();
+        var response = await _client.PostAsJsonAsync("/api/career/jobs/import-url", new
+        {
+            url = unsafeUrl
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ImportExternalUrl_IsIdempotentOnDoubleClick_AndIsolatesApplicationsAcrossUsers()
+    {
+        await AuthenticateAsync();
+        await _client.PutAsJsonAsync("/api/career/profile", new
+        {
+            headline = "Backend .NET",
+            skills = new[] { "C#", ".NET", "SQL Server" },
+            preferredRoles = new[] { "Backend Engineer" },
+            preferredLocations = new[] { "Remote" },
+            workMode = "remote",
+            employmentType = "full-time",
+            minimumSalary = (int?)null,
+            salaryCurrency = "BRL"
+        });
+
+        var targetUrl = $"https://stub-ats.example.com/jobs/{Guid.NewGuid():N}?utm_source=linkedin";
+        var tasks = await Task.WhenAll(
+            _client.PostAsJsonAsync("/api/career/jobs/import-url", new { url = targetUrl, trackApplication = true }),
+            _client.PostAsJsonAsync("/api/career/jobs/import-url", new { url = targetUrl, trackApplication = true }));
+
+        Assert.All(tasks, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+
+        using var firstDoc = JsonDocument.Parse(await tasks[0].Content.ReadAsStringAsync());
+        using var secondDoc = JsonDocument.Parse(await tasks[1].Content.ReadAsStringAsync());
+        var jobId1 = firstDoc.RootElement.GetProperty("job").GetProperty("id").GetGuid();
+        var jobId2 = secondDoc.RootElement.GetProperty("job").GetProperty("id").GetGuid();
+        Assert.Equal(jobId1, jobId2);
+        Assert.True(firstDoc.RootElement.GetProperty("tracked").GetBoolean());
+
+        var userAApps = await _client.GetAsync("/api/career/applications");
+        using var userAList = JsonDocument.Parse(await userAApps.Content.ReadAsStringAsync());
+        var appId = Assert.Single(userAList.RootElement.EnumerateArray()).GetProperty("id").GetGuid();
+
+        // Cross-tenant / cross-user isolation: User B must not see or modify User A's tracked application.
+        using var userBClient = _factory.CreateClient();
+        var regB = await userBClient.PostAsJsonAsync("/api/Auth/register", new
+        {
+            name = "Outro Usuario",
+            email = $"userb-{Guid.NewGuid():N}@example.com",
+            password = "senha-forte-123"
+        });
+        using var regBJson = JsonDocument.Parse(await regB.Content.ReadAsStringAsync());
+        userBClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", regBJson.RootElement.GetProperty("token").GetString());
+
+        var crossUpdate = await userBClient.PutAsJsonAsync($"/api/career/applications/{appId}", new
+        {
+            status = "applied",
+            notes = "Tentativa indevida"
+        });
+        Assert.Equal(HttpStatusCode.NotFound, crossUpdate.StatusCode);
+    }
 }

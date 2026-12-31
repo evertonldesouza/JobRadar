@@ -1,3 +1,5 @@
+using JobRadar.Application.Abstractions;
+using JobRadar.Application.Common;
 using JobRadar.Domain.Entities;
 using JobRadar.Domain.ValueObjects;
 using JobRadar.Infrastructure.Persistence;
@@ -5,6 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
 namespace JobRadar.Tests.Integration;
@@ -87,6 +90,31 @@ public sealed class JobRadarApiFactory : WebApplicationFactory<Program>
             var hosted = services.Where(d => d.ServiceType == typeof(IHostedService)).ToList();
             foreach (var descriptor in hosted)
                 services.Remove(descriptor);
+
+            services.RemoveAll<IExternalJobImporter>();
+            services.AddScoped<IExternalJobImporter, StubExternalJobImporter>();
         });
+    }
+
+    private sealed class StubExternalJobImporter : IExternalJobImporter
+    {
+        public Task<ExternalJobFetchResult> FetchJobFromUrlAsync(string url, CancellationToken cancellationToken = default)
+        {
+            var check = ExternalUrlGuard.Validate(url);
+            if (!check.IsValid || check.CanonicalUri is null)
+                return Task.FromResult(new ExternalJobFetchResult(null, check.ErrorMessage ?? "URL inválida.", true));
+
+            var job = Job.Create(
+                title: "Senior .NET Backend Engineer",
+                company: "StubAts Corp",
+                location: "Remote",
+                url: check.CanonicalUri.ToString(),
+                publishedAt: DateTime.UtcNow,
+                technologies: ["C#", ".NET", "SQL Server", "Docker", "Kubernetes"],
+                source: "Gupy",
+                salary: new SalaryRange(15000, 19000, "BRL", SalaryPeriod.Month));
+
+            return Task.FromResult(new ExternalJobFetchResult(job));
+        }
     }
 }
