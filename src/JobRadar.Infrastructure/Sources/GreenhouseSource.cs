@@ -13,7 +13,7 @@ namespace JobRadar.Infrastructure.Sources;
 /// </summary>
 public sealed class GreenhouseSource : IJobSource
 {
-    private static readonly string[] DefaultBoards = ["cloudflare", "datadog", "gitlab"];
+    private static readonly string[] DefaultBoards = ["vercel", "planetscale"];
     private readonly HttpClient _httpClient;
     private readonly string[] _boards;
 
@@ -44,8 +44,8 @@ public sealed class GreenhouseSource : IJobSource
                 if (!response.IsSuccessStatusCode)
                     continue;
 
-                var json = await response.Content.ReadAsStringAsync();
-                using var doc = JsonDocument.Parse(json);
+                await using var stream = await response.Content.ReadAsStreamAsync();
+                using var doc = await JsonDocument.ParseAsync(stream);
                 if (!doc.RootElement.TryGetProperty("jobs", out var jobsArray) || jobsArray.ValueKind != JsonValueKind.Array)
                     continue;
 
